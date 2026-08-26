@@ -81,7 +81,7 @@ import { normalizeJsonString } from '@/features/system-settings/models/utils'
 import type { ModelSettings } from '@/features/system-settings/types'
 import { safeJsonParse } from '@/features/system-settings/utils/json-parser'
 
-import { createModel, updateModel, getModel, getVendors } from '../../api'
+import { createModel, updateModel, getModel, getAllVendors } from '../../api'
 import { getNameRuleOptions, ENDPOINT_TEMPLATES } from '../../constants'
 import { modelsQueryKeys, vendorsQueryKeys, parseModelTags } from '../../lib'
 import type { Model } from '../../types'
@@ -109,7 +109,7 @@ const extendedModelFormSchema = z.object({
 
 type ExtendedModelFormValues = z.infer<typeof extendedModelFormSchema>
 
-type PricingMode = 'per-token' | 'per-request'
+type PricingMode = 'per-token' | 'per-request' | 'per-second'
 type PricingSubMode = 'ratio' | 'price'
 
 type PricingFields = Pick<
@@ -160,6 +160,16 @@ function lookupModelRatio(
   })[modelName]
 }
 
+function lookupModelBillingMode(
+  rawMap: string,
+  modelName: string
+): string | undefined {
+  return safeJsonParse<Record<string, string>>(rawMap, {
+    fallback: {},
+    silent: true,
+  })[modelName]
+}
+
 // Pricing is not stored on the model row: it lives in system options as
 // model-name keyed JSON maps, so it has to be read back out of those maps to
 // populate the form. Both create and edit rely on this, because submit rebuilds
@@ -171,6 +181,10 @@ function readPricingConfig(
   if (!settings || !modelName) return EMPTY_PRICING_CONFIG
 
   const price = lookupModelRatio(settings.ModelPrice, modelName)
+  const billingMode = lookupModelBillingMode(
+    settings['billing_setting.billing_mode'],
+    modelName
+  )
   const ratio = lookupModelRatio(settings.ModelRatio, modelName)
   const cacheRatio = lookupModelRatio(settings.CacheRatio, modelName)
   const completionRatio = lookupModelRatio(settings.CompletionRatio, modelName)
@@ -187,7 +201,7 @@ function readPricingConfig(
   if (price !== undefined && price !== null) {
     return {
       ...EMPTY_PRICING_CONFIG,
-      mode: 'per-request',
+      mode: billingMode === 'per-second' ? 'per-second' : 'per-request',
       fields: { ...EMPTY_PRICING_FIELDS, price: price.toString() },
     }
   }
@@ -260,7 +274,7 @@ export function ModelMutateDrawer({
   // Fetch vendors for dropdown
   const { data: vendorsData } = useQuery({
     queryKey: vendorsQueryKeys.list(),
-    queryFn: () => getVendors({ page_size: 1000 }),
+    queryFn: getAllVendors,
     enabled: open,
   })
 
@@ -498,8 +512,8 @@ export function ModelMutateDrawer({
         if (response.success) {
           // Handle ratio configuration updates in system settings
           const finalModelName = values.model_name
-          const hasRatioConfig =
-            (pricingMode === 'per-request' &&
+          const hasPricingConfig =
+            ((pricingMode === 'per-request' || pricingMode === 'per-second') &&
               values.price &&
               values.price !== '') ||
             (pricingMode === 'per-token' &&
@@ -516,6 +530,10 @@ export function ModelMutateDrawer({
             // Read existing configurations
             const priceMap = safeJsonParse<Record<string, number>>(
               modelSettings.ModelPrice,
+              { fallback: {}, silent: true }
+            )
+            const billingModeMap = safeJsonParse<Record<string, string>>(
+              modelSettings['billing_setting.billing_mode'],
               { fallback: {}, silent: true }
             )
             const ratioMap = safeJsonParse<Record<string, number>>(
@@ -546,6 +564,7 @@ export function ModelMutateDrawer({
             // Remove old model name entries if model name changed (always, even if no new config)
             if (isEditing && oldModelName && oldModelName !== finalModelName) {
               delete priceMap[oldModelName]
+              delete billingModeMap[oldModelName]
               delete ratioMap[oldModelName]
               delete cacheMap[oldModelName]
               delete completionMap[oldModelName]
@@ -563,8 +582,9 @@ export function ModelMutateDrawer({
             // configured elsewhere, and an untouched pricing section must not
             // wipe it -- that covers creating a model over an existing name,
             // and renaming onto one.
-            if (hasRatioConfig || finalModelName === loadedPricingName) {
+            if (hasPricingConfig || finalModelName === loadedPricingName) {
               delete priceMap[finalModelName]
+              delete billingModeMap[finalModelName]
               delete ratioMap[finalModelName]
               delete cacheMap[finalModelName]
               delete completionMap[finalModelName]
@@ -574,13 +594,20 @@ export function ModelMutateDrawer({
             }
 
             // Only add new entries if user provided new configuration
-            if (hasRatioConfig) {
+            if (hasPricingConfig) {
               if (
                 pricingMode === 'per-request' &&
                 values.price &&
                 values.price !== ''
               ) {
                 priceMap[finalModelName] = Number.parseFloat(values.price)
+              } else if (
+                pricingMode === 'per-second' &&
+                values.price &&
+                values.price !== ''
+              ) {
+                priceMap[finalModelName] = Number.parseFloat(values.price)
+                billingModeMap[finalModelName] = 'per-second'
               } else if (pricingMode === 'per-token') {
                 if (values.ratio && values.ratio !== '') {
                   ratioMap[finalModelName] = Number.parseFloat(values.ratio)
@@ -624,6 +651,19 @@ export function ModelMutateDrawer({
               newModelPrice !== normalizeJsonString(modelSettings.ModelPrice)
             ) {
               updates.push({ key: 'ModelPrice', value: newModelPrice })
+            }
+
+            const newBillingMode = normalizeJsonString(
+              JSON.stringify(billingModeMap)
+            )
+            if (
+              newBillingMode !==
+              normalizeJsonString(modelSettings['billing_setting.billing_mode'])
+            ) {
+              updates.push({
+                key: 'billing_setting.billing_mode',
+                value: newBillingMode,
+              })
             }
 
             const newModelRatio = normalizeJsonString(JSON.stringify(ratioMap))
@@ -1004,10 +1044,16 @@ export function ModelMutateDrawer({
                       {t('Per-request (fixed price)')}
                     </Label>
                   </div>
+                  <div className='flex items-center space-x-2'>
+                    <RadioGroupItem value='per-second' id='per-second' />
+                    <Label htmlFor='per-second' className='font-normal'>
+                      {t('Per-second')}
+                    </Label>
+                  </div>
                 </RadioGroup>
               </div>
 
-              {pricingMode === 'per-request' ? (
+              {pricingMode === 'per-request' || pricingMode === 'per-second' ? (
                 <FormField
                   control={form.control}
                   name='price'
@@ -1028,9 +1074,11 @@ export function ModelMutateDrawer({
                         />
                       </FormControl>
                       <FormDescription>
-                        {t(
-                          'Cost in USD per request, regardless of tokens used.'
-                        )}
+                        {pricingMode === 'per-second'
+                          ? t('Fixed price per second')
+                          : t(
+                              'Cost in USD per request, regardless of tokens used.'
+                            )}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>

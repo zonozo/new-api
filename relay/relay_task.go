@@ -19,6 +19,7 @@ import (
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/gin-gonic/gin"
 )
 
@@ -191,6 +192,21 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 	if estimatedRatios := adaptor.EstimateBilling(c, info); len(estimatedRatios) > 0 {
 		for k, v := range estimatedRatios {
 			info.PriceData.AddOtherRatio(k, v)
+		}
+	}
+	if billing_setting.GetBillingMode(modelName) == billing_setting.BillingModePerSecond &&
+		!info.PriceData.HasOtherRatio("seconds") {
+		if taskReq, requestErr := relaycommon.GetTaskRequest(c); requestErr == nil {
+			seconds := taskReq.Duration
+			if seconds == 0 && taskReq.Seconds != "" {
+				seconds, _ = strconv.Atoi(taskReq.Seconds)
+			}
+			if seconds > 0 {
+				if seconds > relaycommon.MaxTaskDurationSeconds {
+					seconds = relaycommon.MaxTaskDurationSeconds
+				}
+				info.PriceData.AddOtherRatio("seconds", float64(seconds))
+			}
 		}
 	}
 

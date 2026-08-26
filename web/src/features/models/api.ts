@@ -129,6 +129,38 @@ export async function getVendors(params?: {
 }
 
 /**
+ * Get the complete vendor list by following the API's paginated response.
+ * The backend caps page_size at 100, so a single large page_size request can
+ * silently omit vendors from model forms and filters.
+ */
+export async function getAllVendors(): Promise<GetVendorsResponse> {
+  const pageSize = 100
+  const firstPage = await getVendors({ p: 1, page_size: pageSize })
+
+  if (!firstPage.data || firstPage.data.total <= pageSize) {
+    return firstPage
+  }
+
+  const totalPages = Math.ceil(firstPage.data.total / pageSize)
+  const remainingPages = await Promise.all(
+    Array.from({ length: totalPages - 1 }, (_, index) =>
+      getVendors({ p: index + 2, page_size: pageSize })
+    )
+  )
+
+  return {
+    ...firstPage,
+    data: {
+      ...firstPage.data,
+      items: [
+        ...firstPage.data.items,
+        ...remainingPages.flatMap((page) => page.data?.items || []),
+      ],
+    },
+  }
+}
+
+/**
  * Search vendors
  */
 export async function searchVendors(params: {

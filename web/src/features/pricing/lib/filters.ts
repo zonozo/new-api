@@ -78,10 +78,12 @@ export function filterByQuotaType(
   quotaType: string
 ): PricingModel[] {
   if (quotaType === QUOTA_TYPES.ALL) return models
-  const targetType =
-    quotaType === QUOTA_TYPES.TOKEN
-      ? QUOTA_TYPE_VALUES.TOKEN
-      : QUOTA_TYPE_VALUES.REQUEST
+  let targetType: number = QUOTA_TYPE_VALUES.REQUEST
+  if (quotaType === QUOTA_TYPES.TOKEN) {
+    targetType = QUOTA_TYPE_VALUES.TOKEN
+  } else if (quotaType === QUOTA_TYPES.SECOND) {
+    targetType = QUOTA_TYPE_VALUES.SECOND
+  }
   return models.filter((m) => m.quota_type === targetType)
 }
 
@@ -183,7 +185,7 @@ export function extractAllTags(models: PricingModel[]): string[] {
     }
   })
 
-  return Array.from(tagSet).sort((a, b) => a.localeCompare(b))
+  return [...tagSet].sort((a, b) => a.localeCompare(b))
 }
 
 /**

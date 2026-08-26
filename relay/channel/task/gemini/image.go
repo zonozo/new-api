@@ -74,6 +74,34 @@ func ParseImageInput(imageStr string) *VeoImageInput {
 	}
 }
 
+// ParseVideoInput parses a data URI or raw base64 video reference. The Veo
+// request uses the same inline media shape as image-to-video input.
+func ParseVideoInput(videoStr string) *VeoImageInput {
+	videoStr = strings.TrimSpace(videoStr)
+	if videoStr == "" {
+		return nil
+	}
+	if strings.HasPrefix(videoStr, "data:") {
+		return parseDataURI(videoStr)
+	}
+	raw, err := base64.StdEncoding.DecodeString(videoStr)
+	if err != nil {
+		return nil
+	}
+	return &VeoImageInput{
+		BytesBase64Encoded: videoStr,
+		MimeType:           http.DetectContentType(raw),
+	}
+}
+
+func ParseVideoReference(metadata map[string]interface{}) *VeoImageInput {
+	value, ok := metadata["input_video"].(string)
+	if !ok {
+		return nil
+	}
+	return ParseVideoInput(value)
+}
+
 func parseDataURI(uri string) *VeoImageInput {
 	// data:image/png;base64,iVBOR...
 	rest := uri[len("data:"):]

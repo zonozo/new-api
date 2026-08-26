@@ -69,3 +69,61 @@ curl ${endpoints.openAI}/chat/completions \\
     ]
   }'`
 }
+
+export function buildImageGenerationCurl(serverAddress: string): string {
+  const endpoints = getApiEndpoints(serverAddress)
+
+  return `curl ${endpoints.openAI}/images/generations \\
+  -H "Authorization: Bearer $NEW_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "your-image-model",
+    "prompt": "A neon-lit street reflected in the rain",
+    "n": 1,
+    "size": "1024x1024",
+    "response_format": "url"
+  }'`
+}
+
+export function buildImageEditCurl(serverAddress: string): string {
+  const endpoints = getApiEndpoints(serverAddress)
+
+  return `curl ${endpoints.openAI}/images/edits \\
+  -H "Authorization: Bearer $NEW_API_KEY" \\
+  -F "model=your-image-model" \\
+  -F "prompt=Replace the background with a sunrise over snowy mountains" \\
+  -F "image=@./input.png" \\
+  -F "n=1"`
+}
+
+export function buildVideoWorkflowCurl(serverAddress: string): string {
+  const endpoints = getApiEndpoints(serverAddress)
+
+  return `# 1. Create a video job
+curl ${endpoints.openAI}/videos \\
+  -H "Authorization: Bearer $NEW_API_KEY" \\
+  -F "model=your-video-model" \\
+  -F "prompt=A paper airplane glides through a bright library" \\
+  -F "seconds=8" \\
+  -F "size=1280x720"
+
+# 2. Poll the job with the id returned above
+curl ${endpoints.openAI}/videos/task_01example \\
+  -H "Authorization: Bearer $NEW_API_KEY"
+
+# 3. Download after status becomes completed
+curl ${endpoints.openAI}/videos/task_01example/content \\
+  -H "Authorization: Bearer $NEW_API_KEY" \\
+  --output result.mp4`
+}
+
+export function buildVideoRemixCurl(serverAddress: string): string {
+  const endpoints = getApiEndpoints(serverAddress)
+
+  return `curl ${endpoints.openAI}/videos/task_01example/remix \\
+  -H "Authorization: Bearer $NEW_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "prompt": "Keep the scene and orbit slowly around the subject"
+  }'`
+}

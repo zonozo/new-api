@@ -21,6 +21,10 @@ import { describe, test } from 'node:test'
 
 import {
   buildChatCompletionCurl,
+  buildImageEditCurl,
+  buildImageGenerationCurl,
+  buildVideoRemixCurl,
+  buildVideoWorkflowCurl,
   getApiEndpoints,
   getServerAddress,
 } from '../connection-config'
@@ -74,5 +78,38 @@ describe('documentation connection configuration', () => {
     assert.match(command, /export NEW_API_KEY="sk-your-api-key"/)
     assert.match(command, /Authorization: Bearer \$NEW_API_KEY/)
     assert.match(command, /"model": "your-model-id"/)
+  })
+
+  test('builds image examples with the configured server address', () => {
+    const generation = buildImageGenerationCurl('https://api.example.com/')
+    const edit = buildImageEditCurl('https://api.example.com/')
+
+    assert.match(
+      generation,
+      /https:\/\/api\.example\.com\/v1\/images\/generations/
+    )
+    assert.match(generation, /"response_format": "url"/)
+    assert.match(edit, /https:\/\/api\.example\.com\/v1\/images\/edits/)
+    assert.match(edit, /image=@\.\/input\.png/)
+  })
+
+  test('builds the complete asynchronous video workflow', () => {
+    const command = buildVideoWorkflowCurl('https://api.example.com')
+
+    assert.match(command, /https:\/\/api\.example\.com\/v1\/videos/)
+    assert.match(command, /videos\/task_01example\/content/)
+    assert.match(command, /status becomes completed/)
+    assert.match(command, /--output result\.mp4/)
+  })
+
+  test('builds a remix request against the public video id', () => {
+    const command = buildVideoRemixCurl('https://api.example.com/')
+
+    assert.match(
+      command,
+      /https:\/\/api\.example\.com\/v1\/videos\/task_01example\/remix/
+    )
+    assert.match(command, /Content-Type: application\/json/)
+    assert.match(command, /"prompt":/)
   })
 })

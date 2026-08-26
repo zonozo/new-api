@@ -11,6 +11,7 @@ type VeoImageInput struct {
 type VeoInstance struct {
 	Prompt string         `json:"prompt"`
 	Image  *VeoImageInput `json:"image,omitempty"`
+	Video  *VeoImageInput `json:"video,omitempty"`
 	// TODO: support referenceImages (style/asset references, up to 3 images)
 	// TODO: support lastFrame (first+last frame interpolation, Veo 3.1)
 }

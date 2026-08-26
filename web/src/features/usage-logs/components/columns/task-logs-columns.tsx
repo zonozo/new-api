@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { ColumnDef } from '@tanstack/react-table'
-import { Music } from 'lucide-react'
+import { Music, Video } from 'lucide-react'
 /* eslint-disable react-refresh/only-export-components */
 import { useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -36,6 +36,7 @@ import {
   type AudioClip,
 } from '../dialogs/audio-preview-dialog'
 import { FailReasonDialog } from '../dialogs/fail-reason-dialog'
+import { VideoPreviewDialog } from '../dialogs/video-preview-dialog'
 import { useUsageLogsContext } from '../usage-logs-provider'
 import {
   createDurationColumn,
@@ -221,6 +222,7 @@ export function useTaskLogsColumns(isAdmin: boolean): ColumnDef<TaskLog>[] {
         const failReason = row.getValue('fail_reason') as string
         const status = log.status
         const [dialogOpen, setDialogOpen] = useState(false)
+        const [videoPreviewOpen, setVideoPreviewOpen] = useState(false)
 
         const isSunoSuccess =
           log.platform === 'suno' && status === TASK_STATUS.SUCCESS
@@ -245,19 +247,32 @@ export function useTaskLogsColumns(isAdmin: boolean): ColumnDef<TaskLog>[] {
           log.action === TASK_ACTIONS.REFERENCE_GENERATE ||
           log.action === TASK_ACTIONS.REMIX_GENERATE
         const isSuccess = status === TASK_STATUS.SUCCESS
-        const isUrl = failReason?.startsWith('http')
+        // Current task DTOs expose the completed media URL as result_url.
+        // Older rows stored that URL in fail_reason, so keep the fallback.
+        const resultUrl =
+          log.result_url || (failReason?.startsWith('http') ? failReason : '')
 
-        if (isSuccess && isVideoTask && isUrl) {
+        if (isSuccess && isVideoTask && log.task_id && resultUrl) {
+          // Always use the authenticated gateway proxy. Upstream URLs may be
+          // temporary, require provider credentials, or reject browser CORS.
           const videoUrl = `/v1/videos/${log.task_id}/content`
           return (
-            <a
-              href={videoUrl}
-              target='_blank'
-              rel='noopener noreferrer'
-              className='text-foreground text-xs hover:underline'
-            >
-              {t('Click to preview video')}
-            </a>
+            <>
+              <button
+                type='button'
+                className='text-foreground group flex items-center gap-1 text-left text-xs hover:underline'
+                onClick={() => setVideoPreviewOpen(true)}
+              >
+                <Video className='size-3' />
+                <span>{t('Click to preview video')}</span>
+              </button>
+              <VideoPreviewDialog
+                videoUrl={videoUrl}
+                taskId={log.task_id}
+                open={videoPreviewOpen}
+                onOpenChange={setVideoPreviewOpen}
+              />
+            </>
           )
         }
 
