@@ -29,6 +29,7 @@ interface MarkdownProps {
   breaks?: boolean
   children: string
   className?: string
+  headingIds?: readonly string[]
 }
 
 const markdownOptions = {
@@ -734,20 +735,41 @@ function addExternalLinkAttributes(html: string): string {
   return template.innerHTML
 }
 
-function renderMarkdown(markdown: string, breaks = false): string {
+function addHeadingIds(html: string, headingIds: readonly string[]): string {
+  if (typeof window === 'undefined' || headingIds.length === 0) {
+    return html
+  }
+
+  const template = document.createElement('template')
+  template.innerHTML = html
+  template.content
+    .querySelectorAll('h1, h2, h3, h4, h5, h6')
+    .forEach((heading, index) => {
+      const id = headingIds[index]
+      if (id) heading.setAttribute('id', id)
+    })
+
+  return template.innerHTML
+}
+
+function renderMarkdown(
+  markdown: string,
+  breaks = false,
+  headingIds: readonly string[] = []
+): string {
   const parsedHtml = markdownParser.parse(markdown, {
     ...markdownOptions,
     breaks,
   })
   const html = DOMPurify.sanitize(parsedHtml, sanitizeOptions)
 
-  return addExternalLinkAttributes(html)
+  return addExternalLinkAttributes(addHeadingIds(html, headingIds))
 }
 
 export function Markdown(props: MarkdownProps) {
   const html = useMemo(
-    () => renderMarkdown(props.children, props.breaks),
-    [props.breaks, props.children]
+    () => renderMarkdown(props.children, props.breaks, props.headingIds),
+    [props.breaks, props.children, props.headingIds]
   )
 
   return (

@@ -416,8 +416,10 @@ func FetchUpstreamRatios(c *gin.Context) {
 				if item.BillingMode == billing_setting.BillingModeTieredExpr && strings.TrimSpace(item.BillingExpr) != "" {
 					billingModeMap[item.ModelName] = billing_setting.BillingModeTieredExpr
 					billingExprMap[item.ModelName] = item.BillingExpr
+				} else if item.BillingMode == billing_setting.BillingModePerSecond || item.QuotaType == 2 {
+					billingModeMap[item.ModelName] = billing_setting.BillingModePerSecond
 				}
-				if item.QuotaType == 1 {
+				if item.QuotaType == 1 || item.QuotaType == 2 {
 					modelPriceMap[item.ModelName] = item.ModelPrice
 				} else {
 					modelRatioMap[item.ModelName] = item.ModelRatio

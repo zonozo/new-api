@@ -374,9 +374,15 @@ func updatePricing() {
 			pricing.VendorID = meta.VendorID
 		}
 		modelPrice, findPrice := ratio_setting.GetModelPrice(model, false)
+		billingMode := billing_setting.GetBillingMode(model)
 		if findPrice {
 			pricing.ModelPrice = modelPrice
-			pricing.QuotaType = 1
+			if billingMode == billing_setting.BillingModePerSecond {
+				pricing.QuotaType = 2
+				pricing.BillingMode = billing_setting.BillingModePerSecond
+			} else {
+				pricing.QuotaType = 1
+			}
 		} else {
 			modelRatio, _, _ := ratio_setting.GetModelRatio(model)
 			pricing.ModelRatio = modelRatio
@@ -400,7 +406,7 @@ func updatePricing() {
 			audioCompletionRatio := ratio_setting.GetAudioCompletionRatio(model)
 			pricing.AudioCompletionRatio = &audioCompletionRatio
 		}
-		if billingMode := billing_setting.GetBillingMode(model); billingMode == "tiered_expr" {
+		if billingMode == billing_setting.BillingModeTieredExpr {
 			if expr, ok := billing_setting.GetBillingExpr(model); ok && strings.TrimSpace(expr) != "" {
 				pricing.BillingMode = billingMode
 				pricing.BillingExpr = expr

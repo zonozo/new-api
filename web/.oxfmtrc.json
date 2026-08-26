@@ -19,6 +19,7 @@
     "dist",
     "build",
     "coverage",
+    "apps/infinite-canvas",
     ".tanstack",
     ".eslintrc.cjs",
     "**/routeTree.gen.ts",

@@ -22,6 +22,7 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/billing_setting"
 )
 
 // ============================
@@ -124,6 +125,16 @@ func (a *TaskAdaptor) BuildRequestHeader(c *gin.Context, req *http.Request, info
 
 // EstimateBilling returns OtherRatios based on durationSeconds and resolution.
 func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInfo) map[string]float64 {
+	if info == nil {
+		return nil
+	}
+	billingMode := billing_setting.GetBillingMode(info.OriginModelName)
+	// A configured model price is a fixed per-video charge. Duration and
+	// resolution ratios only apply to models billed by usage (model ratio).
+	if info.PriceData.UsePrice && billingMode != billing_setting.BillingModePerSecond {
+		return nil
+	}
+
 	v, ok := c.Get("task_request")
 	if !ok {
 		return nil
@@ -131,6 +142,9 @@ func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInf
 	req := v.(relaycommon.TaskSubmitReq)
 
 	seconds := geminitask.ResolveVeoDuration(req.Metadata, req.Duration, req.Seconds)
+	if info.PriceData.UsePrice {
+		return map[string]float64{"seconds": float64(seconds)}
+	}
 	resolution := geminitask.ResolveVeoResolution(req.Metadata, req.Size)
 	resRatio := geminitask.VeoResolutionRatio(info.UpstreamModelName, resolution)
 
@@ -156,6 +170,9 @@ func (a *TaskAdaptor) BuildRequestBody(c *gin.Context, info *relaycommon.RelayIn
 			instance.Image = parsed
 			info.Action = constant.TaskActionGenerate
 		}
+	}
+	if video := geminitask.ParseVideoReference(req.Metadata); video != nil {
+		instance.Video = video
 	}
 
 	params := &geminitask.VeoParameters{}

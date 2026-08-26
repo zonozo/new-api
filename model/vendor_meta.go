@@ -1,10 +1,20 @@
 package model
 
 import (
+	"errors"
+
 	"github.com/QuantumNous/new-api/common"
 
 	"gorm.io/gorm"
 )
+
+var builtinVendors = []struct {
+	Name string
+	Icon string
+}{
+	{Name: "Jimeng", Icon: "Jimeng.Color"},
+	{Name: "DoubaoVideo", Icon: "Doubao.Color"},
+}
 
 // Vendor 用于存储供应商信息，供模型引用
 // Name 唯一，用于在模型中关联
@@ -29,6 +39,31 @@ func (v *Vendor) Insert() error {
 	v.CreatedTime = now
 	v.UpdatedTime = now
 	return DB.Create(v).Error
+}
+
+// ensureBuiltinVendors makes providers supported by built-in image/video
+// channels available to model metadata even when upstream metadata has not
+// created a corresponding vendor record yet.
+func ensureBuiltinVendors() error {
+	for _, builtin := range builtinVendors {
+		var existing Vendor
+		err := DB.Where("name = ?", builtin.Name).First(&existing).Error
+		if err == nil {
+			continue
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+
+		if err := (&Vendor{
+			Name:   builtin.Name,
+			Icon:   builtin.Icon,
+			Status: 1,
+		}).Insert(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // IsVendorNameDuplicated 检查供应商名称是否重复（排除自身 ID）
