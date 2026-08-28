@@ -575,6 +575,9 @@ export default {
             splitSuccess: "已切分为 {{count}} 个子节点",
             maskResult: "局部编辑结果",
             maskFailed: "局部修改失败",
+            videoFrameTitle: "{{name}} · {{frame}}",
+            videoFrameCaptured: "已生成视频帧图片节点",
+            videoFrameFailed: "截取视频帧失败，请确认视频可以正常播放",
             generationFailed: "生成失败",
             partialFailed: "部分图片生成失败",
             allFailed: "全部图片生成失败",
@@ -716,7 +719,16 @@ export default {
             imagePreview: "引用图片预览",
             resources: { image: "图片{{index}}", video: "视频{{index}}", audio: "音频{{index}}", text: "文本{{index}}" },
         },
-        controls: { ratio: "比例", duplicate: "复制", delete: "删除", images: "{{count}} 张", reasoning: "推理" },
+        controls: {
+            ratio: "比例",
+            duplicate: "复制",
+            delete: "删除",
+            images: "{{count}} 张",
+            reasoning: "推理",
+            captureFirstFrame: "截取首帧",
+            captureLastFrame: "截取尾帧",
+            captureCurrentFrame: "截取当前帧",
+        },
         generation: {
             interrupted: "页面刷新后生成已中断，请重新生成。",
             front: "正面视角",
@@ -1030,8 +1042,7 @@ export default {
                 invalidManifest: "{{domain}} 同步清单不是当前应用的数据",
             },
         },
-        protocols: {
-        },
+        protocols: {},
     },
     agent: {
         status: { failed: "连接失败", connected: "已连接", connecting: "连接中", disconnected: "未连接" },

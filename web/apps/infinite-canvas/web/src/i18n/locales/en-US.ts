@@ -581,6 +581,9 @@ export default {
             splitSuccess: "Split into {{count}} child nodes",
             maskResult: "Local edit result",
             maskFailed: "Local edit failed",
+            videoFrameTitle: "{{name}} · {{frame}}",
+            videoFrameCaptured: "Video frame image node created",
+            videoFrameFailed: "Could not capture the video frame. Make sure the video can play.",
             generationFailed: "Generation failed",
             partialFailed: "Some images failed to generate",
             allFailed: "All images failed to generate",
@@ -723,7 +726,16 @@ export default {
             imagePreview: "Referenced image preview",
             resources: { image: "Image {{index}}", video: "Video {{index}}", audio: "Audio {{index}}", text: "Text {{index}}" },
         },
-        controls: { ratio: "Ratio", duplicate: "Duplicate", delete: "Delete", images: "{{count}} images", reasoning: "Reasoning" },
+        controls: {
+            ratio: "Ratio",
+            duplicate: "Duplicate",
+            delete: "Delete",
+            images: "{{count}} images",
+            reasoning: "Reasoning",
+            captureFirstFrame: "Capture first frame",
+            captureLastFrame: "Capture last frame",
+            captureCurrentFrame: "Capture current frame",
+        },
         generation: {
             interrupted: "Generation was interrupted by a page refresh. Generate again.",
             front: "front view",
@@ -1057,8 +1069,7 @@ export default {
                 invalidManifest: "The {{domain}} sync manifest does not belong to this app",
             },
         },
-        protocols: {
-        },
+        protocols: {},
     },
     agent: {
         status: { failed: "Connection failed", connected: "Connected", connecting: "Connecting", disconnected: "Disconnected" },

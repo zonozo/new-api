@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ChangeEvent as ReactChangeEvent, DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
+import { type ChangeEvent as ReactChangeEvent, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Group, Video } from "lucide-react";
 import { saveAs } from "file-saver";
@@ -9,7 +8,7 @@ import { requestEdit, requestGeneration, requestImageQuestion } from "@/services
 import { requestAudioGeneration, storeGeneratedAudio } from "@/services/api/audio";
 import { requestVideoGeneration, storeGeneratedVideo, waitForVideoGenerationTask, type VideoGenerationTask } from "@/services/api/video";
 import { defaultConfig, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
-import { uploadImage } from "@/services/image-storage";
+import { deleteStoredImages, uploadImage } from "@/services/image-storage";
 import { uploadMediaFile } from "@/services/file-storage";
 import { nanoid } from "nanoid";
 import { getDataUrlByteSize, readImageMeta } from "@/lib/image-utils";
@@ -17,6 +16,7 @@ import { canvasThemes, type CanvasBackgroundMode } from "@/lib/canvas-theme";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { cropDataUrl, splitDataUrl, upscaleDataUrl } from "@/lib/canvas/canvas-image-data";
+import { captureVideoFrame, type VideoFramePosition } from "@/lib/canvas/canvas-video-data";
 import { fitNodeSize, nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
 import { App, Button, Modal } from "antd";
 import { NODE_DEFAULT_SIZE, getNodeSpec } from "@/constant/canvas";
@@ -2955,6 +2955,51 @@ function InfiniteCanvasPage() {
         setContextMenu({ type: "node", x: event.clientX, y: event.clientY, nodeId });
     }, []);
 
+    const captureVideoFrameNode = useCallback(
+        async (nodeId: string, framePosition: VideoFramePosition) => {
+            const node = nodesRef.current.find((item) => item.id === nodeId);
+            if (!node || node.type !== CanvasNodeType.Video || !node.metadata?.content) return;
+            const videoContent = node.metadata.content;
+
+            const videoElement = [...document.querySelectorAll<HTMLElement>("[data-node-id]")].find((element) => element.dataset.nodeId === nodeId)?.querySelector("video");
+            const currentTime = videoElement?.currentTime || 0;
+            setContextMenu(null);
+
+            try {
+                const frameBlob = await captureVideoFrame(videoContent, framePosition, currentTime);
+                const image = await uploadImage(frameBlob);
+                const sourceStillExists = nodesRef.current.some((item) => item.id === nodeId && item.type === CanvasNodeType.Video && item.metadata?.content === videoContent);
+                if (!sourceStillExists) {
+                    await deleteStoredImages([image.storageKey]);
+                    return;
+                }
+                const size = fitNodeSize(image.width, image.height);
+                let frameLabelKey = "canvas.controls.captureCurrentFrame";
+                if (framePosition === "first") frameLabelKey = "canvas.controls.captureFirstFrame";
+                if (framePosition === "last") frameLabelKey = "canvas.controls.captureLastFrame";
+                const frameImageCount = connectionsRef.current.filter((connection) => connection.fromNodeId === node.id && nodesRef.current.find((item) => item.id === connection.toNodeId)?.type === CanvasNodeType.Image).length;
+                const imageNode = {
+                    id: nanoid(),
+                    type: CanvasNodeType.Image,
+                    title: t("canvas.projectPage.videoFrameTitle", { name: node.title || t("canvas.node.untitled"), frame: t(frameLabelKey) }),
+                    position: { x: node.position.x + node.width + 96 + frameImageCount * (size.width + 32), y: node.position.y + node.height / 2 - size.height / 2 },
+                    width: size.width,
+                    height: size.height,
+                    metadata: imageMetadata(image),
+                } satisfies CanvasNodeData;
+
+                setNodes((prev) => [...prev, imageNode]);
+                setConnections((prev) => [...prev, { id: nanoid(), fromNodeId: node.id, toNodeId: imageNode.id }]);
+                setSelectedNodeIds(new Set([imageNode.id]));
+                setSelectedConnectionId(null);
+                message.success(t("canvas.projectPage.videoFrameCaptured"));
+            } catch {
+                message.error(t("canvas.projectPage.videoFrameFailed"));
+            }
+        },
+        [message, t],
+    );
+
     const renderNodePanel = useCallback(
         (panelNode: CanvasNodeData) =>
             getNodeDefinition(panelNode.type)?.Panel ? (
@@ -3218,6 +3263,7 @@ function InfiniteCanvasPage() {
                 {contextMenu ? (
                     <CanvasNodeContextMenu
                         menu={contextMenu}
+                        node={contextMenu.type === "node" ? nodeById.get(contextMenu.nodeId) : undefined}
                         onClose={() => setContextMenu(null)}
                         onDuplicate={() => {
                             if (contextMenu.type !== "node") return;
@@ -3231,6 +3277,10 @@ function InfiniteCanvasPage() {
                                 deleteConnection(contextMenu.connectionId);
                             }
                             setContextMenu(null);
+                        }}
+                        onCaptureFrame={(framePosition) => {
+                            if (contextMenu.type !== "node") return;
+                            void captureVideoFrameNode(contextMenu.nodeId, framePosition);
                         }}
                     />
                 ) : null}
