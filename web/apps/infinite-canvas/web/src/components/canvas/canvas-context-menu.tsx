@@ -1,15 +1,30 @@
-import { useEffect } from "react";
-import type { ReactNode } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { type ReactNode, useEffect } from "react";
+import { CircleDot, Plus, SkipBack, SkipForward, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { canvasThemes } from "@/lib/canvas-theme";
+import type { VideoFramePosition } from "@/lib/canvas/canvas-video-data";
 import { useThemeStore } from "@/stores/use-theme-store";
-import type { ContextMenuState } from "@/types/canvas";
+import { CanvasNodeType, type CanvasNodeData, type ContextMenuState } from "@/types/canvas";
 
-export function CanvasNodeContextMenu({ menu, onClose, onDuplicate, onDelete }: { menu: ContextMenuState; onClose: () => void; onDuplicate: () => void; onDelete: () => void }) {
+export function CanvasNodeContextMenu({
+    menu,
+    node,
+    onClose,
+    onDuplicate,
+    onDelete,
+    onCaptureFrame,
+}: {
+    menu: ContextMenuState;
+    node?: CanvasNodeData;
+    onClose: () => void;
+    onDuplicate: () => void;
+    onDelete: () => void;
+    onCaptureFrame?: (position: VideoFramePosition) => void;
+}) {
     const { t } = useTranslation();
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
+    const canCaptureVideo = menu.type === "node" && node?.type === CanvasNodeType.Video && Boolean(node.metadata?.content);
 
     useEffect(() => {
         const close = (event: PointerEvent) => {
@@ -27,6 +42,13 @@ export function CanvasNodeContextMenu({ menu, onClose, onDuplicate, onDelete }: 
             style={{ left: menu.x, top: menu.y, background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
             onPointerDown={(event) => event.stopPropagation()}
         >
+            {canCaptureVideo ? (
+                <>
+                    <MenuButton icon={<SkipBack className="size-4" />} label={t("canvas.controls.captureFirstFrame")} onClick={() => onCaptureFrame?.("first")} />
+                    <MenuButton icon={<SkipForward className="size-4" />} label={t("canvas.controls.captureLastFrame")} onClick={() => onCaptureFrame?.("last")} />
+                    <MenuButton icon={<CircleDot className="size-4" />} label={t("canvas.controls.captureCurrentFrame")} onClick={() => onCaptureFrame?.("current")} />
+                </>
+            ) : null}
             {menu.type === "node" ? <MenuButton icon={<Plus className="size-4" />} label={t("canvas.controls.duplicate")} onClick={onDuplicate} /> : null}
             <MenuButton icon={<Trash2 className="size-4" />} label={t("canvas.controls.delete")} onClick={onDelete} danger />
         </div>
